@@ -16,6 +16,7 @@ import {
 } from '../audit/types';
 import { getEventMetadata } from '../audit/events';
 import { generateDiff, sanitizeChanges, summarizeChanges } from '../audit/diff';
+import { isServiceRoleConfigured } from '../supabaseServer';
 
 /**
  * Singleton audit trail service
@@ -23,18 +24,30 @@ import { generateDiff, sanitizeChanges, summarizeChanges } from '../audit/diff';
  */
 class AuditTrailService {
   private static instance: AuditTrailService;
-  private supabase: SupabaseClient;
+  private supabaseClient: SupabaseClient | null = null;
   private config: Required<AuditServiceConfig>;
   private logQueue: AuditLogEntry[] = [];
   private flushTimer: NodeJS.Timeout | null = null;
   private isFlushing = false;
 
-  private constructor(config: AuditServiceConfig = {}) {
-    this.supabase = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!
-    );
+  /**
+   * The service-role client, built on first use.
+   *
+   * The singleton is created when this module loads, and `next build` loads
+   * every route module; building the client in the constructor would fail the
+   * build on a deployment that holds no service-role key.
+   */
+  private get supabase(): SupabaseClient {
+    if (!this.supabaseClient) {
+      this.supabaseClient = createClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.SUPABASE_SERVICE_ROLE_KEY!
+      );
+    }
+    return this.supabaseClient;
+  }
 
+  private constructor(config: AuditServiceConfig = {}) {
     this.config = {
       enabled: config.enabled ?? true,
       batchSize: config.batchSize ?? 100,
@@ -71,6 +84,8 @@ class AuditTrailService {
    */
   public async log(input: AuditLogInput): Promise<void> {
     if (!this.config.enabled) return;
+    // No service-role key: nothing can be written, so queue nothing and never throw.
+    if (!isServiceRoleConfigured()) return;
 
     try {
       const entry = await this.buildLogEntry(input);
