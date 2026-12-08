@@ -3,12 +3,21 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auditLog } from '@/lib/services/AuditTrailService';
 import { generateDiff } from '@/lib/audit/diff';
 import { EntityType, AuditSeverity, ComplianceFlag } from '@/lib/audit/types';
+import { isServiceRoleConfigured } from '@/lib/supabaseServer';
 
 // Force dynamic rendering for this route
 export const dynamic = 'force-dynamic';
 
 // POST /api/audit/log - Log an audit event
 export async function POST(request: NextRequest) {
+  // A deployment without the service-role key cannot write the audit trail.
+  if (!isServiceRoleConfigured()) {
+    return NextResponse.json(
+      { success: false, error: 'not configured' },
+      { status: 503 }
+    );
+  }
+
   try {
     const userId = request.headers.get('x-user-id');
 

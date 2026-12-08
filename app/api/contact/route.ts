@@ -2,13 +2,21 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import nodemailer from 'nodemailer';
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+import { isServiceRoleConfigured } from '@/lib/supabaseServer';
 
 export async function POST(request: NextRequest) {
+  // Checked before the insert and before any mail: a deployment without the
+  // service-role key must neither store the message nor send email.
+  if (!isServiceRoleConfigured()) {
+    return NextResponse.json({ error: 'not configured' }, { status: 503 });
+  }
+
+  // Built per request, not at module load, so `next build` succeeds without the key.
+  const supabase = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+  );
+
   try {
     const { name, email, message } = await request.json();
 

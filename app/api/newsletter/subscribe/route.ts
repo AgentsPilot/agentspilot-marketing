@@ -1,11 +1,19 @@
 // app/api/newsletter/subscribe/route.ts
 import { NextRequest, NextResponse } from 'next/server';
-import { createServerSupabaseClient } from '@/lib/supabaseServer';
+import { createServerSupabaseClient, isServiceRoleConfigured } from '@/lib/supabaseServer';
 
 // Force dynamic rendering
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
+  // A deployment without the service-role key cannot store subscribers.
+  if (!isServiceRoleConfigured()) {
+    return NextResponse.json(
+      { success: false, error: 'not configured' },
+      { status: 503 }
+    );
+  }
+
   try {
     const body = await req.json();
     const { email } = body;
