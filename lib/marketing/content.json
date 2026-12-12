@@ -583,11 +583,11 @@
       },
       {
         "label": "Privacy",
-        "href": "{{PRIVACY_URL}}"
+        "href": "/privacy"
       },
       {
         "label": "Terms",
-        "href": "{{TERMS_URL}}"
+        "href": "/terms"
       }
     ],
     "copyright": "© {{CURRENT_YEAR}} AgentsPilot. All rights reserved.",
@@ -772,7 +772,7 @@
       "claim": "Contact, Privacy, Terms",
       "required": "Real approved destinations.",
       "status": "BLOCKED",
-      "note": "Do not generate legal language or use dead links."
+      "note": "Pages exist, text pending."
     }
   ],
   "corrections": [
