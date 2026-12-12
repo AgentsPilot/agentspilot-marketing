@@ -5,6 +5,7 @@ import { handOffToApp } from '@/lib/authHandoff';
 import { supabase } from '@/lib/supabaseClient';
 import { motion } from 'framer-motion';
 import Link from 'next/link';
+import { supportEmail } from '@/lib/marketing/legal';
 import { Mail } from 'lucide-react';
 
 export default function LoginPage() {
@@ -427,14 +428,17 @@ export default function LoginPage() {
               </Link>
             </p>
             <p className="text-ink-3 text-xs">
-              By signing in, you agree to our{' '}
               <Link href="/terms" className="text-ink-2 hover:text-ink transition-colors">
                 Terms of Service
               </Link>
-              {' '}and{' '}
+              {' · '}
               <Link href="/privacy" className="text-ink-2 hover:text-ink transition-colors">
                 Privacy Policy
               </Link>
+              {' · '}
+              <a href={`mailto:${supportEmail}`} className="text-ink-2 hover:text-ink transition-colors">
+                {supportEmail}
+              </a>
             </p>
           </div>
         </div>
