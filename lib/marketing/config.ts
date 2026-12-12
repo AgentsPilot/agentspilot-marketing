@@ -19,8 +19,8 @@
  *
  * Every URL comes from the environment and defaults to empty. An unset one
  * renders as plain text, never as an `href="#"` that looks clickable and does
- * nothing. Contact, Privacy and Terms are the ones this matters for most: a
- * dead Privacy link is worse than a visibly pending one.
+ * nothing. Privacy and Terms are not configured here: they are in-site routes,
+ * `/privacy` and `/terms`.
  *
  * @module lib/marketing/config
  */
@@ -37,8 +37,6 @@ export const links = {
   signin: url(process.env.NEXT_PUBLIC_SIGNIN_URL) || '/login',
   // The contact form is a section on the homepage now, not a route.
   contact: url(process.env.NEXT_PUBLIC_CONTACT_URL) || '/#talk-to-us',
-  privacy: url(process.env.NEXT_PUBLIC_PRIVACY_URL),
-  terms: url(process.env.NEXT_PUBLIC_TERMS_URL),
 } as const;
 
 /**
