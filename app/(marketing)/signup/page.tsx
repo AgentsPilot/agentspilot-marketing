@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabaseClient';
 import { motion } from 'framer-motion';
 import Link from 'next/link';
+import { supportEmail } from '@/lib/marketing/legal';
 
 export default function SignupPage() {
   const router = useRouter();
@@ -594,7 +595,7 @@ export default function SignupPage() {
                 {/* OAuth Info */}
                 <div className="text-center">
                   <p className="text-xs text-ink-3">
-                    By signing up with Google or Microsoft, you agree to our terms. If you already have an account, you’ll be signed in.
+                    If you already have an account, you’ll be signed in.
                   </p>
                 </div>
               </form>
@@ -616,7 +617,7 @@ export default function SignupPage() {
               </Link>
             </p>
             <p className="text-ink-3 text-xs">
-              By creating an account, you agree to our{' '}
+              Our{' '}
               <Link href="/terms" className="text-ink-2 hover:text-ink transition-colors">
                 Terms of Service
               </Link>
@@ -624,6 +625,10 @@ export default function SignupPage() {
               <Link href="/privacy" className="text-ink-2 hover:text-ink transition-colors">
                 Privacy Policy
               </Link>
+              {' '}are being finalised. We’ll email you to review them when they’re published. Questions?{' '}
+              <a href={`mailto:${supportEmail}`} className="text-ink-2 hover:text-ink transition-colors">
+                {supportEmail}
+              </a>
             </p>
           </div>
         </div>

@@ -58,6 +58,9 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocument> = {
   },
 };
 
+/** The support address shown with the legal links and on the legal pages. */
+export const supportEmail = 'support@agentspilot.ai';
+
 /**
  * The copy shown on a document's page while its status is `pending`.
  *
@@ -73,7 +76,7 @@ export const holdingCopy: {
 } = {
   body: 'This document is being finalised and will be published at this address.',
   contactLead: 'For questions about this document, write to',
-  contactEmail: null,
+  contactEmail: supportEmail,
   homeLabel: 'Back to the home page',
 };
 
