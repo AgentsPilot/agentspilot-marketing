@@ -240,6 +240,28 @@ export default function MarketingLayout({
   return (
     <div className="min-h-screen bg-canvas text-ink">
       {/*
+        * Skip link: the first focusable element on every marketing page.
+        *
+        * A plain `<a>`, not `next/link`: the browser's own fragment navigation
+        * is what moves focus to `<main>`, and `next/link` handles the fragment
+        * in script without moving it.
+        *
+        * Parked above the viewport (`top-0` + `-translate-y-full`, so nothing
+        * peeks) and brought down on `focus:` rather than `focus-visible:`, so
+        * it also shows when focus arrives by script or assistive technology.
+        * `z-[60]` because it comes before the `z-50` header in the DOM.
+        *
+        * The target is `#main-content`, not `#main`: the homepage already
+        * renders an element with `id="main"` inside this layout's `<main>`.
+        */}
+      <a
+        href="#main-content"
+        className="fixed left-4 top-0 z-[60] -translate-y-full rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-night focus:translate-y-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-night print:hidden"
+      >
+        Skip to main content
+      </a>
+
+      {/*
         * The header. A dark bar on a light page, bookending the dark footer.
         *
         * Deliberately NOT the canvas colour it was: matching the page made it
@@ -251,7 +273,7 @@ export default function MarketingLayout({
         * casting a shadow: a shadow under a dark bar on a light page reads as a
         * smudge.
         */}
-      <nav className={`fixed top-0 w-full z-50 transition-colors duration-300 ${
+      <nav className={`fixed top-0 w-full z-50 transition-colors duration-300 print:hidden ${
         isScrolled
           ? 'bg-night/95 backdrop-blur-2xl border-b border-night-line'
           : 'bg-night/80 backdrop-blur-xl border-b border-transparent'
@@ -430,7 +452,7 @@ export default function MarketingLayout({
       </nav>
 
       {/* Main Content */}
-      <main className="pt-16 sm:pt-[72px]">
+      <main id="main-content" tabIndex={-1} className="pt-16 sm:pt-[72px] outline-none print:pt-0">
         {children}
       </main>
 
@@ -447,7 +469,7 @@ export default function MarketingLayout({
           * section, so the page is bookended. Colours come from the night
           * tokens rather than `zinc`/`gray`, which is what let the two drift.
           */}
-        <footer className="bg-night pb-10 pt-16 text-night-ink">
+        <footer className="bg-night pb-10 pt-16 text-night-ink print:hidden">
           <div className="mx-auto w-full max-w-shell px-5 md:px-8 lg:px-10">
             <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_repeat(2,minmax(0,0.8fr))_minmax(0,1.3fr)] lg:gap-8">
               <div>
