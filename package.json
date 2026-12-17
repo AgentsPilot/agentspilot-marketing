@@ -9,7 +9,8 @@
     "start": "next start -p 3001",
     "lint": "next lint",
     "verify:tokens": "node scripts/marketing/verify-tokens.js",
-    "verify": "npm run brand:verify && npm run verify:tokens"
+    "verify:legal": "node scripts/marketing/verify-legal.js",
+    "verify": "npm run brand:verify && npm run verify:tokens && npm run verify:legal"
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.2.4",
@@ -18,6 +19,7 @@
     "clsx": "^2.1.1",
     "framer-motion": "^12.23.25",
     "lucide-react": "^0.555.0",
+    "marked": "18.4.1",
     "next": "14.2.33",
     "nodemailer": "^7.0.11",
     "react": "^18",

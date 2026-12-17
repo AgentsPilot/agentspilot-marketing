@@ -13,12 +13,21 @@
  * The site links to these pages by their route literals (`/privacy`,
  * `/terms`), the same way it writes every other internal link.
  *
+ * The values live in `legal-registry.json`, so that the build and the
+ * standalone check (`npm run verify:legal`) read one registry. This module
+ * types them and re-exports them.
+ *
+ * It stays plain data: client components import from it, so it must never
+ * import the file system or the Markdown renderer. Reading and rendering a
+ * document is `legal-loader.ts`.
+ *
  * @module lib/marketing/legal
  */
 
 import type { Metadata } from 'next';
+import registry from './legal-registry.json';
 
-export type LegalDocumentId = 'privacy' | 'terms';
+export type LegalDocumentId = 'privacy' | 'terms' | 'dpa' | 'subprocessors';
 
 export type LegalDocumentStatus = 'pending' | 'published';
 
@@ -37,29 +46,47 @@ export interface LegalDocument {
   effectiveDate: string | null;
 }
 
-export const legalDocuments: Record<LegalDocumentId, LegalDocument> = {
-  privacy: {
-    id: 'privacy',
-    title: 'Privacy Policy',
-    path: '/privacy',
-    description: 'The AgentsPilot Privacy Policy.',
-    status: 'pending',
-    lastUpdated: null,
-    effectiveDate: null,
-  },
-  terms: {
-    id: 'terms',
-    title: 'Terms of Service',
-    path: '/terms',
-    description: 'The AgentsPilot Terms of Service.',
-    status: 'pending',
-    lastUpdated: null,
-    effectiveDate: null,
-  },
-};
+/*
+ * One cast, here, with the reason recorded.
+ *
+ * The JSON is data with no type of its own: its `status` and `path` fields are
+ * read as plain `string`, and its keys as `string`. `LegalDocument` is the
+ * shape we assert it has. The assertion is not left unchecked: the build runs
+ * the guard in `legal-markdown.mjs` over these values (status and dates), so a
+ * mistyped value in the JSON fails the build rather than rendering.
+ */
+function readRegistryDocuments(): Record<LegalDocumentId, LegalDocument> {
+  return Object.fromEntries(
+    Object.entries(registry.documents).map(([id, doc]) => [id, { id, ...doc }])
+  ) as unknown as Record<LegalDocumentId, LegalDocument>;
+}
+
+/*
+ * The two `#__PURE__` marks tell the bundler these calls have no side effect.
+ * The sign-in and sign-up pages are client components that import only
+ * `supportEmail` from this module; with the marks, they do not carry the
+ * whole registry into the browser with it.
+ */
+export const legalDocuments = /*#__PURE__*/ readRegistryDocuments();
+
+/** The document ids, in registry order. */
+export const legalDocumentIds = /*#__PURE__*/ Object.keys(legalDocuments) as LegalDocumentId[];
 
 /** The support address shown with the legal links and on the legal pages. */
-export const supportEmail = 'support@agentspilot.ai';
+export const supportEmail: string = registry.supportEmail;
+
+/**
+ * The addresses on the site's own domain that a document may name. An address
+ * on that domain that is not in this list fails the build.
+ */
+export const confirmedMailboxes: readonly string[] = registry.confirmedMailboxes;
+
+/**
+ * The site's public origin. A constant, not an environment variable: it is
+ * what a published document's canonical address and its in-site links are
+ * checked against, and it must not differ between builds.
+ */
+export const legalSiteOrigin: string = registry.siteOrigin;
 
 /**
  * The copy shown on a document's page while its status is `pending`.
@@ -83,20 +110,46 @@ export const holdingCopy: {
 /**
  * Page metadata for a legal document.
  *
- * Anything that is not `published` is kept out of search results.
+ * Anything that is not `published` is kept out of search results. A
+ * `published` document also states its canonical address; a pending one has
+ * none, because a holding page is not the page to index.
  */
 export function legalMetadata(id: LegalDocumentId): Metadata {
   const doc = legalDocuments[id];
   const title = `${doc.title} | AgentsPilot`;
+  const isPublished = doc.status === 'published';
 
   return {
     title,
     description: doc.description,
-    robots: doc.status === 'published' ? undefined : { index: false },
+    robots: isPublished ? undefined : { index: false },
     openGraph: {
       title,
       description: doc.description,
       type: 'website',
     },
+    ...(isPublished
+      ? {
+          metadataBase: new URL(legalSiteOrigin),
+          alternates: { canonical: doc.path },
+        }
+      : {}),
   };
+}
+
+/**
+ * Formats a registry date (`YYYY-MM-DD`) for display, e.g. "January 1, 2026".
+ *
+ * A fixed locale and UTC, so the machine that runs the build cannot move a
+ * date or change its form. The month is a word, so the date cannot be read
+ * the wrong way round by a day-first or a month-first reader.
+ */
+export function formatLegalDate(iso: string): string {
+  const [year, month, day] = iso.split('-').map(Number);
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone: 'UTC',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(new Date(Date.UTC(year, month - 1, day)));
 }

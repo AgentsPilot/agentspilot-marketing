@@ -1,0 +1,39 @@
+{
+  "siteOrigin": "https://agentspilot.ai",
+  "supportEmail": "support@agentspilot.ai",
+  "confirmedMailboxes": ["support@agentspilot.ai"],
+  "documents": {
+    "privacy": {
+      "title": "Privacy Policy",
+      "path": "/privacy",
+      "description": "The AgentsPilot Privacy Policy.",
+      "status": "pending",
+      "lastUpdated": null,
+      "effectiveDate": null
+    },
+    "terms": {
+      "title": "Terms of Service",
+      "path": "/terms",
+      "description": "The AgentsPilot Terms of Service.",
+      "status": "pending",
+      "lastUpdated": null,
+      "effectiveDate": null
+    },
+    "dpa": {
+      "title": "Data Processing Addendum",
+      "path": "/dpa",
+      "description": "The AgentsPilot Data Processing Addendum.",
+      "status": "pending",
+      "lastUpdated": null,
+      "effectiveDate": null
+    },
+    "subprocessors": {
+      "title": "Subprocessors",
+      "path": "/subprocessors",
+      "description": "The AgentsPilot subprocessor list.",
+      "status": "pending",
+      "lastUpdated": null,
+      "effectiveDate": null
+    }
+  }
+}
