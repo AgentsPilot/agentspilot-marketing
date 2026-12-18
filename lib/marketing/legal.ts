@@ -25,6 +25,7 @@
  */
 
 import type { Metadata } from 'next';
+import { isLegalPreviewEnabled } from './legal-preview';
 import registry from './legal-registry.json';
 
 export type LegalDocumentId = 'privacy' | 'terms' | 'dpa' | 'subprocessors';
@@ -116,8 +117,11 @@ export const holdingCopy: {
  */
 export function legalMetadata(id: LegalDocumentId): Metadata {
   const doc = legalDocuments[id];
-  const title = `${doc.title} | AgentsPilot`;
   const isPublished = doc.status === 'published';
+  // Temporary, removed with the draft preview: a pending document shown as a
+  // draft says so in the tab and in a pasted link. Nothing else here changes.
+  const isDraftPreview = isLegalPreviewEnabled && doc.status === 'pending';
+  const title = `${isDraftPreview ? 'Draft: ' : ''}${doc.title} | AgentsPilot`;
 
   return {
     title,

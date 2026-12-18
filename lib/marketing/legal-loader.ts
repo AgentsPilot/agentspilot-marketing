@@ -27,6 +27,20 @@
  * check (`npm run verify:legal`) calls too. This module only reads the files
  * and throws.
  *
+ * ─────────────────────────────────────────────────────────────────────────────
+ * THE DRAFT PREVIEW (temporary: removed when the documents are published)
+ *
+ * When the build asks for the preview (`legal-preview.ts`), a `pending`
+ * document is rendered from `content/legal-preview/<id>.md` as a marked draft.
+ * Two locks, both of which must agree:
+ *
+ *   1. the setting has the exact value, and
+ *   2. the site being built is on the allow-list below (`PREVIEW_SITES`).
+ *
+ * The second lock is here, before any preview file is read, and it fails the
+ * build. With the setting off none of this runs and the preview directory is
+ * never looked at.
+ *
  * @module lib/marketing/legal-loader
  */
 
@@ -42,6 +56,7 @@ import {
   legalSiteOrigin,
   type LegalDocumentId,
 } from '@/lib/marketing/legal';
+import { isLegalPreviewEnabled } from '@/lib/marketing/legal-preview';
 import {
   checkLegalDocuments,
   formatLegalProblems,
@@ -52,6 +67,20 @@ import {
 /** Where a published document's text lives, relative to the repo root. */
 const CONTENT_DIR = 'content/legal';
 
+/** Where a draft's text lives. Used in messages; the path itself is written as literals where it is read. */
+const PREVIEW_DIR = 'content/legal-preview';
+
+/**
+ * The sites that may show the draft preview, by the value the host gives the
+ * build in `VERCEL_PROJECT_PRODUCTION_URL`: the staging site, and a local
+ * build that sets the value by hand.
+ *
+ * An allow-list on purpose. It fails closed: a site that is not named here,
+ * and a build that has no value at all, cannot show a draft. A test for "not
+ * the production site" would pass in both of those cases.
+ */
+const PREVIEW_SITES: readonly string[] = ['agentspilot-marketing.vercel.app', 'localhost'];
+
 export interface LegalContentsEntry {
   id: string;
   /** Plain text. Render it as text, never as HTML. */
@@ -60,7 +89,9 @@ export interface LegalContentsEntry {
 
 export type LoadedLegalDocument =
   | { status: 'pending' }
-  | { status: 'published'; html: string; contents: LegalContentsEntry[] };
+  | { status: 'published'; html: string; contents: LegalContentsEntry[] }
+  /** A `pending` document shown as a marked draft. Only when the preview is on. */
+  | { status: 'preview'; html: string; contents: LegalContentsEntry[] };
 
 /**
  * Reads `<id>.md` for every registry id. The file name comes from the id and
@@ -96,6 +127,88 @@ function readDocumentFiles(): {
   return { files, otherFiles };
 }
 
+/**
+ * The second lock. Throws unless the site being built is on the allow-list.
+ * An exact comparison: no trimming, no letter-case folding, no "ends with".
+ * A missing value throws. The message names the setting and the site value,
+ * and no document.
+ */
+function assertPreviewSite(): void {
+  const site = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  if (site !== undefined && PREVIEW_SITES.includes(site)) return;
+  throw new Error(
+    'Legal preview refused: NEXT_PUBLIC_LEGAL_PREVIEW is on, but this site is not a preview site ' +
+      `(VERCEL_PROJECT_PRODUCTION_URL: ${site === undefined || site === '' ? 'not set' : site}).`
+  );
+}
+
+/**
+ * `readDocumentFiles()` for the preview directory. A copy rather than a shared
+ * helper that takes the directory: the path has to be a literal in the same
+ * function that reads it (see the note in `readDocumentFiles()`), and the copy
+ * leaves that function untouched. Called only when the preview is on.
+ */
+function readPreviewFiles(): {
+  files: Record<LegalDocumentId, string | null>;
+  otherFiles: string[];
+} {
+  const files = Object.fromEntries(legalDocumentIds.map(id => [id, null])) as Record<
+    LegalDocumentId,
+    string | null
+  >;
+  const otherFiles: string[] = [];
+
+  // Literals, kept in step with PREVIEW_DIR by hand.
+  const dir = path.join(process.cwd(), 'content', 'legal-preview');
+  if (!fs.existsSync(dir)) return { files, otherFiles };
+
+  const idByFileName = new Map(legalDocumentIds.map(id => [`${id}.md`, id]));
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const id = entry.isFile() ? idByFileName.get(entry.name) : undefined;
+    if (id) files[id] = normaliseLegalText(fs.readFileSync(path.join(dir, entry.name), 'utf8'));
+    else otherFiles.push(entry.name);
+  }
+  otherFiles.sort();
+
+  return { files, otherFiles };
+}
+
+/**
+ * The drafts, for every `pending` document. A `published` document is never
+ * here: it is read from `content/legal/` whatever the setting says.
+ *
+ * @throws when the site may not show a preview, or a preview file fails the check.
+ */
+function loadPreview(): Partial<Record<LegalDocumentId, LoadedLegalDocument>> {
+  // Before any preview file is read.
+  assertPreviewSite();
+
+  const { files, otherFiles } = readPreviewFiles();
+  const registry = { documents: legalDocuments, confirmedMailboxes, siteOrigin: legalSiteOrigin };
+
+  const problems = checkLegalDocuments({
+    ...registry,
+    files,
+    otherFiles,
+    contentDir: PREVIEW_DIR,
+    profile: 'preview',
+  });
+  if (problems.length > 0) throw new Error(formatLegalProblems(problems));
+
+  const drafts: Partial<Record<LegalDocumentId, LoadedLegalDocument>> = {};
+  for (const id of legalDocumentIds) {
+    const text = files[id];
+    if (legalDocuments[id].status !== 'pending' || text === null) continue;
+    const { html, contents } = renderLegalDocument(text, {
+      ...registry,
+      file: `${PREVIEW_DIR}/${id}.md`,
+      profile: 'preview',
+    });
+    drafts[id] = { status: 'preview', html, contents };
+  }
+  return drafts;
+}
+
 function loadAll(): Record<LegalDocumentId, LoadedLegalDocument> {
   const { files, otherFiles } = readDocumentFiles();
 
@@ -112,11 +225,16 @@ function loadAll(): Record<LegalDocumentId, LoadedLegalDocument> {
     throw new Error(formatLegalProblems(problems));
   }
 
+  // Only when the preview is on. Off, the preview directory is never looked at.
+  const drafts = isLegalPreviewEnabled ? loadPreview() : {};
+
   // Rendering happens only after the check found nothing.
   return Object.fromEntries(
     legalDocumentIds.map((id): [LegalDocumentId, LoadedLegalDocument] => {
       const text = files[id];
-      if (legalDocuments[id].status !== 'published' || text === null) return [id, { status: 'pending' }];
+      if (legalDocuments[id].status !== 'published' || text === null) {
+        return [id, drafts[id] ?? { status: 'pending' }];
+      }
       const { html, contents } = renderLegalDocument(text, { file: `${CONTENT_DIR}/${id}.md` });
       return [id, { status: 'published', html, contents }];
     })

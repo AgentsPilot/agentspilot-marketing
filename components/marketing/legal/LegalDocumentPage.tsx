@@ -1,4 +1,5 @@
 import { Section, Shell } from '@/components/marketing/home/primitives';
+import { LegalDraftNotice } from '@/components/marketing/legal/LegalDraftNotice';
 import { formatLegalDate, legalDocuments, type LegalDocumentId } from '@/lib/marketing/legal';
 // A type only: it is erased, so the server-only loader is not imported here.
 import type { LegalContentsEntry } from '@/lib/marketing/legal-loader';
@@ -62,14 +63,16 @@ const LINK_CLASSES = 'font-medium text-accent underline underline-offset-4 hover
 const MIN_CONTENTS_ENTRIES = 3;
 
 /**
- * The page for a legal document whose status is `published`.
+ * The page for a legal document whose status is `published`, and, while the
+ * draft preview exists, for a `pending` one shown as a draft (`isPreview`).
  *
  * It renders inside the marketing layout's `<main>`, so it is an `<article>`,
  * and the title from the registry is the page's only `<h1>`: the document's
  * own headings start at level 2.
  *
- * `html` must come from `loadLegalDocument()` and nowhere else. That function
- * hands it over only after the check has passed, which is what makes the one
+ * `html` must come from `loadLegalDocument()` and nowhere else, from a
+ * `published` or a `preview` result. That function hands either over only
+ * after its check has passed, which is what makes the one
  * `dangerouslySetInnerHTML` below safe: the check refuses raw HTML, and the
  * text is read from the repo at build time, never from a request.
  *
@@ -79,11 +82,14 @@ export function LegalDocumentPage({
   id,
   html,
   contents,
+  isPreview = false,
 }: {
   id: LegalDocumentId;
   html: string;
   /** Level-2 headings, as plain text. */
   contents: LegalContentsEntry[];
+  /** The document is a draft: show the notice. Temporary, removed with the draft preview. */
+  isPreview?: boolean;
 }) {
   const doc = legalDocuments[id];
   const headingId = `${doc.id}-title`;
@@ -113,6 +119,8 @@ export function LegalDocumentPage({
               ) : null}
             </p>
           ) : null}
+
+          {isPreview ? <LegalDraftNotice /> : null}
 
           {contents.length >= MIN_CONTENTS_ENTRIES ? (
             <nav aria-labelledby={contentsId} className="mt-10 max-w-[72ch] border-y border-line py-6 print:hidden">
