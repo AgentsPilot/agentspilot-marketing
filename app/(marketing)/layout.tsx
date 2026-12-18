@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Logo } from '@/components/brand/Logo';
+import { isLegalPreviewEnabled } from '@/lib/marketing/legal-preview';
 import { useEffect, useState } from 'react'
 import { X, Menu } from 'lucide-react'
 
@@ -510,14 +511,36 @@ export default function MarketingLayout({
                 * link has to be clickable on its own — "Privacy Policy • Terms
                 * of Service" as plain text in a paragraph was neither.
                 */}
-              <nav className="flex items-center gap-5" aria-label="Legal">
-                <Link href="/privacy" className="transition-colors hover:text-night-ink">
-                  Privacy Policy
-                </Link>
-                <Link href="/terms" className="transition-colors hover:text-night-ink">
-                  Terms of Service
-                </Link>
-              </nav>
+              {/*
+                * Temporary, removed with the draft preview: while it is on,
+                * all four documents are linked, and the row may wrap. The
+                * second branch is the footer as it is otherwise, unchanged.
+                */}
+              {isLegalPreviewEnabled ? (
+                <nav className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2" aria-label="Legal">
+                  <Link href="/privacy" className="transition-colors hover:text-night-ink">
+                    Privacy Policy
+                  </Link>
+                  <Link href="/terms" className="transition-colors hover:text-night-ink">
+                    Terms of Service
+                  </Link>
+                  <Link href="/dpa" className="transition-colors hover:text-night-ink">
+                    Data Processing Addendum
+                  </Link>
+                  <Link href="/subprocessors" className="transition-colors hover:text-night-ink">
+                    Subprocessors
+                  </Link>
+                </nav>
+              ) : (
+                <nav className="flex items-center gap-5" aria-label="Legal">
+                  <Link href="/privacy" className="transition-colors hover:text-night-ink">
+                    Privacy Policy
+                  </Link>
+                  <Link href="/terms" className="transition-colors hover:text-night-ink">
+                    Terms of Service
+                  </Link>
+                </nav>
+              )}
             </div>
           </div>
         </footer>

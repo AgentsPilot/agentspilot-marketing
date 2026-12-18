@@ -15,6 +15,20 @@
  *   npm run verify:legal -- --dir <path>    files kept somewhere else
  *   npm run verify:legal -- --self-test     prove each rule can fail
  *
+ * and, while the draft preview exists (temporary, removed with it):
+ *
+ *   npm run verify:legal -- --preview                 content/legal-preview/
+ *   npm run verify:legal -- --dir <path> --preview    the same check, elsewhere
+ *
+ * ─────────────────────────────────────────────────────────────────────────────
+ * THE --preview CHECK
+ *
+ * Exactly the call the build makes when the preview is on, and nothing else:
+ * the real registry, the preview profile, so every `pending` document must
+ * have its file in the directory. A directory that is missing is every file
+ * missing. It checks text only. Whether a site may show the preview is the
+ * build's decision, and this script reads no setting.
+ *
  * ─────────────────────────────────────────────────────────────────────────────
  * THE --dir CHECK
  *
@@ -42,6 +56,7 @@ const ROOT = path.join(__dirname, '..', '..');
 const registry = require('../../lib/marketing/legal-registry.json');
 
 const CONTENT_DIR = 'content/legal';
+const PREVIEW_DIR = 'content/legal-preview';
 
 /**
  * Reads `<id>.md` for each id from a directory. A missing directory is "no
@@ -140,6 +155,38 @@ function runDirectory(legal, dirArgument) {
     console.log(`  ${id}: renders — ${contents.length} contents entries, ${tables} tables`);
   }
   console.log(`verify:legal passed — ${present.length} of ${ids.length} documents checked in ${shown}`);
+  return 0;
+}
+
+// ── --preview: the draft files, as the build checks them ────────────────────
+
+function runPreview(legal, dirArgument) {
+  const dir = dirArgument === null ? path.join(ROOT, PREVIEW_DIR) : path.resolve(dirArgument);
+  const shown = dirArgument === null ? PREVIEW_DIR : dirArgument.replace(/\\/g, '/').replace(/\/+$/, '');
+  const ids = Object.keys(registry.documents);
+  // A missing directory is "no files": the check reports each one, as the build does.
+  const { files, otherFiles } = readDocuments(legal, dir, ids);
+  const site = {
+    documents: registry.documents,
+    confirmedMailboxes: registry.confirmedMailboxes,
+    siteOrigin: registry.siteOrigin,
+    profile: 'preview',
+  };
+
+  for (const id of ids) console.log(`  ${id}: ${registry.documents[id].status}`);
+
+  const problems = legal.checkLegalDocuments({ ...site, files, otherFiles, contentDir: shown });
+  const failed = report('verify:legal --preview', problems, legal);
+  if (failed) return failed;
+
+  // The check passed, so each draft is also put through the renderer once.
+  const drafts = ids.filter(id => registry.documents[id].status === 'pending');
+  for (const id of drafts) {
+    const { html, contents } = legal.renderLegalDocument(files[id], { ...site, file: `${shown}/${id}.md` });
+    const tables = (html.match(/<div data-legal-table /g) || []).length;
+    console.log(`  ${id}: renders as a draft — ${contents.length} contents entries, ${tables} tables`);
+  }
+  console.log(`verify:legal --preview passed — ${drafts.length} of ${ids.length} documents checked in ${shown}`);
   return 0;
 }
 
@@ -356,6 +403,52 @@ function runSelfTest(legal) {
       !message.includes('bracket]'),
     'the message names file, line and rule, and quotes no document text');
 
+  // 6. The preview profile (temporary, removed with the draft preview). Its
+  // own registry: all four documents pending, a file for each.
+  const previewSite = {
+    ...SITE,
+    documents: Object.fromEntries(Object.entries(documents()).map(([id, doc]) => [id, { ...doc, status: 'pending', lastUpdated: null }])),
+    profile: 'preview',
+  };
+  const checkPreview = ({ text = BASE, files = {}, ...rest }) =>
+    legal.checkLegalDocuments({ ...previewSite, files: { privacy: BASE, terms: BASE, subprocessors: BASE, dpa: text, ...files }, ...rest });
+
+  const bracketed = 'The sample name is [made-up name] here.\n\n1. [made-up value] starts this item.\n2. Two.';
+  const previewCases = [
+    ['passes: bracketed text in a sentence and at the start of a numbered item', checkPreview({ text: withLine(bracketed) }), []],
+    ['passes: a bare unconfirmed address in brackets', checkPreview({ text: withLine('Write to [nobody@agentspilot.ai] today.') }), []],
+    ['passes: an in-site link to a document that has a preview file', checkPreview({}), []],
+    ['rule 3: an image', checkPreview({ text: withLine('![sample](https://example.com/a.png)') }), ['3@8']],
+    ['rule 3: a link definition', checkPreview({ text: withLine('[ref]: https://example.com/') }), ['3@8']],
+    ['rule 3: a reference-style link with its definition', checkPreview({ text: withLine('[sample][ref]\n\n[ref]: https://example.com/') }), ['3@8', '3@10']],
+    ['rule 3: a task-list item', checkPreview({ text: withLine('- [ ] sample item') }), ['3@8']],
+    ['rule 5: a written mailto link to an unconfirmed mailbox', checkPreview({ text: withLine('[sample](mailto:nobody@agentspilot.ai)') }), ['5@8']],
+    ['rule 5: the same address in angle brackets', checkPreview({ text: withLine('Write to <nobody@agentspilot.ai> today.') }), ['5@8']],
+    ['rule 5: an outside address directly followed by a closing bracket', checkPreview({ text: withLine('See [https://example.com/sample] here.') }), ['5@8']],
+    ['rules 1 and 6: a site path to a document with no preview file', checkPreview({ text: withLine('See agentspilot.ai/terms for more.'), files: { terms: null } }), ['1@-', '6@8']],
+    ['rule 1: a file whose name is not a registry document', checkPreview({ otherFiles: ['notes.md'] }), ['1@-']],
+    ['rule 1: a missing preview file', checkPreview({ files: { subprocessors: null } }), ['1@-']],
+    ['rule 1: an empty preview file', checkPreview({ files: { subprocessors: '  \n\n' } }), ['1@-']],
+    ['still fails, rule 9: raw HTML', checkPreview({ text: withLine('Sample <span>text</span> here.') }), ['9@8']],
+    ['still fails, rule 5: http', checkPreview({ text: withLine('[sample](http://example.com/)') }), ['5@8']],
+    ['still fails, rule 4: the reserved word', checkPreview({ text: withLine('This is a DRAFT line.') }), ['4@8']],
+  ];
+  for (const [name, problems, expected] of previewCases) expectProblems(`preview: ${name}`, problems, expected);
+
+  // The strict check is untouched: the first text above, with no profile.
+  expectProblems('strict: the bracketed text that passes in preview still fails rule 3', check({ text: withLine(bracketed) }), ['3@8', '3@10']);
+
+  // Rendering. The same text with and without the profile.
+  const linked = 'See [the sample page](https://agentspilot.ai/terms) and https://agentspilot.ai/dpa too.\n\nWrite to [nobody@agentspilot.ai] or support@agentspilot.ai.\n';
+  const draft = legal.renderLegalDocument(linked, previewSite).html;
+  const strict = legal.renderLegalDocument(linked).html;
+  say(draft.includes('<a href="/terms">the sample page</a>') && draft.includes('<a href="/dpa">https://agentspilot.ai/dpa</a>') && !draft.includes('href="https://agentspilot.ai'),
+    'preview render: an in-site link and a full site address have the path as target, and the same visible text');
+  say(draft.includes('Write to [nobody@agentspilot.ai] or <a href="mailto:support@agentspilot.ai">support@agentspilot.ai</a>.') && !draft.includes('mailto:nobody'),
+    'preview render: the unconfirmed bare address is text, and the confirmed mailbox is still a link');
+  say(strict.includes('<a href="https://agentspilot.ai/terms">the sample page</a>') && strict.includes('<a href="https://agentspilot.ai/dpa">https://agentspilot.ai/dpa</a>') && strict.includes('<a href="mailto:nobody@agentspilot.ai">nobody@agentspilot.ai</a>'),
+    'strict render: with no profile the same text keeps the full addresses and the mailto link');
+
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed > 0) {
     console.error('\nverify:legal --self-test FAILED\n');
@@ -374,8 +467,11 @@ async function main() {
   if (args.length === 0) return runDefault(legal);
   if (args.length === 1 && args[0] === '--self-test') return runSelfTest(legal);
   if (args.length === 2 && args[0] === '--dir') return runDirectory(legal, args[1]);
+  // One fixed order for the preview check. Any other list is the usage line.
+  if (args.length === 1 && args[0] === '--preview') return runPreview(legal, null);
+  if (args.length === 3 && args[0] === '--dir' && args[2] === '--preview') return runPreview(legal, args[1]);
 
-  console.error('Usage: verify-legal.js [--dir <path> | --self-test]');
+  console.error('Usage: verify-legal.js [--dir <path> | --self-test | --preview | --dir <path> --preview]');
   return 1;
 }
 
