@@ -77,7 +77,11 @@ function readDocumentFiles(): {
   >;
   const otherFiles: string[] = [];
 
-  const dir = path.join(process.cwd(), ...CONTENT_DIR.split('/'));
+  // Written out as literals, and kept in step with CONTENT_DIR by hand: the
+  // build's file tracer can follow a literal path and includes only this
+  // directory. A computed path makes it include the whole project folder,
+  // build cache and all, in each legal page's server bundle.
+  const dir = path.join(process.cwd(), 'content', 'legal');
   if (!fs.existsSync(dir)) return { files, otherFiles };
 
   const idByFileName = new Map(legalDocumentIds.map(id => [`${id}.md`, id]));
